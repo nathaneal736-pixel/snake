@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>Purple Snake Joystick 💜</title>
+
+<style>
+  body {
+    margin: 0;
+    background: linear-gradient(135deg, #6a0dad, #a64dff);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: Arial, sans-serif;
+    color: white;
+    height: 100vh;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  h1 { margin: 10px; }
+  .score { font-size: 18px; margin-bottom: 5px; }
+
+  canvas {
+    background: rgba(255,255,255,0.12);
+    border-radius: 15px;
+    box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+    width: 90vw;
+    max-width: 320px;
+    height: 90vw;
+    max-height: 320px;
+  }
+
+  .center {
+    position: absolute;
+    top: 35%;
+    text-align: center;
+  }
+
+  button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 12px;
+    margin: 5px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .start, .retry {
+    background: white;
+    color: #6a0dad;
+  }
+
+  .message {
+    display: none;
+    max-width: 320px;
+    background: rgba(255,255,255,0.12);
+    padding: 20px;
+    border-radius: 20px;
+    backdrop-filter: blur(10px);
+  }
+
+  /* 🎮 JOYSTICK */
+  #joystickBase {
+    position: absolute;
+    bottom: 40px;
+    left: 40px;
+    width: 120px;
+    height: 120px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 50%;
+    backdrop-filter: blur(10px);
+    touch-action: none;
+  }
+
+  #joystickStick {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    background: white;
+    border-radius: 50%;
+    top: 35px;
+    left: 35px;
+    transition: 0.05s;
+  }
+</style>
+</head>
+
+<body>
+
+<h1>🐍 Purple Snake</h1>
+<div class="score" id="score">Score: 0</div>
+
+<canvas id="game" width="300" height="300"></canvas>
+
+<!-- JOYSTICK -->
+<div id="joystickBase">
+  <div id="joystickStick"></div>
+</div>
+
+<!-- START -->
+<div class="center" id="startScreen">
+  <button class="start" onclick="startGame()">Start ▶️</button>
+</div>
+
+<!-- WIN -->
+<div class="center message" id="winScreen">
+  <h2 id="crushText">💜 Hi Crush</h2>
+  <p>I admire you 💜</p>
+  <button class="retry" onclick="retry()">Play Again 🔁</button>
+</div>
+
+<!-- LOSE -->
+<div class="center message" id="loseScreen">
+  <h2>💀 Game Over</h2>
+  <button class="retry" onclick="retry()">Retry 🔁</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const scoreEl = document.getElementById("score");
+const startScreen = document.getElementById("startScreen");
+const winScreen = document.getElementById("winScreen");
+const loseScreen = document.getElementById("loseScreen");
+
+let box = 15;
+let snake, dir, food, score, running, speed, loop, lastMove;
+
+/* 💜 Crush name */
+let crushName = "Crush";
+document.getElementById("crushText").innerText = "💜 Hi " + crushName;
+
+/* INIT */
+function init() {
+  snake = [{x: 150, y: 150}];
+  dir = "RIGHT";
+  food = spawnFood();
+  score = 0;
+  running = false;
+
+  speed = 220; // 🐌 SLOW SPEED (FIXED)
+  lastMove = 0;
+
+  scoreEl.innerText = "Score: 0";
+}
+init();
+
+/* FOOD */
+function spawnFood() {
+  let f;
+  do {
+    f = {
+      x: Math.floor(Math.random() * 20) * box,
+      y: Math.floor(Math.random() * 20) * box
+    };
+  } while (snake.some(s => s.x === f.x && s.y === f.y));
+  return f;
+}
+
+/* START */
+function startGame() {
+  startScreen.style.display = "none";
+  loseScreen.style.display = "none";
+  winScreen.style.display = "none";
+  running = true;
+
+  lastMove = 0;
+  gameLoop();
+}
+
+function retry() {
+  cancelAnimationFrame(loop);
+  init();
+  startGame();
+}
+
+/* 🎮 JOYSTICK */
+const base = document.getElementById("joystickBase");
+const stick = document.getElementById("joystickStick");
+
+let joystickActive = false;
+const maxDist = 40;
+
+function setDirectionFromJoystick(x, y) {
+  const threshold = 10;
+
+  if (Math.abs(x) < threshold && Math.abs(y) < threshold) return;
+
+  if (Math.abs(x) > Math.abs(y)) {
+    if (x > 0 && dir !== "LEFT") dir = "RIGHT";
+    if (x < 0 && dir !== "RIGHT") dir = "LEFT";
+  } else {
+    if (y > 0 && dir !== "UP") dir = "DOWN";
+    if (y < 0 && dir !== "DOWN") dir = "UP";
+  }
+}
+
+/* TOUCH */
+base.addEventListener("touchstart", () => joystickActive = true);
+
+base.addEventListener("touchmove", e => {
+  if (!joystickActive || !running) return;
+
+  const rect = base.getBoundingClientRect();
+  let x = e.touches[0].clientX - rect.left - 60;
+  let y = e.touches[0].clientY - rect.top - 60;
+
+  let dist = Math.min(maxDist, Math.hypot(x, y));
+  let angle = Math.atan2(y, x);
+
+  let dx = Math.cos(angle) * dist;
+  let dy = Math.sin(angle) * dist;
+
+  stick.style.transform = `translate(${dx}px, ${dy}px)`;
+
+  setDirectionFromJoystick(dx, dy);
+});
+
+base.addEventListener("touchend", () => {
+  joystickActive = false;
+  stick.style.transform = "translate(0px,0px)";
+});
+
+/* MOUSE */
+base.addEventListener("mousedown", () => joystickActive = true);
+
+document.addEventListener("mousemove", e => {
+  if (!joystickActive || !running) return;
+
+  const rect = base.getBoundingClientRect();
+  let x = e.clientX - rect.left - 60;
+  let y = e.clientY - rect.top - 60;
+
+  let dist = Math.min(maxDist, Math.hypot(x, y));
+  let angle = Math.atan2(y, x);
+
+  let dx = Math.cos(angle) * dist;
+  let dy = Math.sin(angle) * dist;
+
+  stick.style.transform = `translate(${dx}px, ${dy}px)`;
+
+  setDirectionFromJoystick(dx, dy);
+});
+
+document.addEventListener("mouseup", () => {
+  joystickActive = false;
+  stick.style.transform = "translate(0px,0px)";
+});
+
+/* 🎮 GAME LOOP (SLOW & PLAYABLE) */
+function gameLoop() {
+  if (!running) return;
+
+  requestAnimationFrame(gameLoop);
+
+  const now = Date.now();
+
+  // 🐌 slow movement timing
+  if (now - lastMove < speed) return;
+  lastMove = now;
+
+  ctx.clearRect(0, 0, 300, 300);
+
+  snake.forEach((s, i) => {
+    ctx.fillStyle = i === 0 ? "#e6ccff" : "#b266ff";
+    ctx.fillRect(s.x, s.y, box, box);
+  });
+
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(food.x, food.y, box, box);
+
+  let head = {...snake[0]};
+
+  if (dir === "UP") head.y -= box;
+  if (dir === "DOWN") head.y += box;
+  if (dir === "LEFT") head.x -= box;
+  if (dir === "RIGHT") head.x += box;
+
+  /* EAT */
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    scoreEl.innerText = "Score: " + score;
+    food = spawnFood();
+
+    if (speed > 180) speed -= 2; // slightly faster later
+
+    if (score >= 5) {
+      running = false;
+      winScreen.style.display = "block";
+      return;
+    }
+  } else {
+    snake.pop();
+  }
+
+  /* COLLISION */
+  if (
+    head.x < 0 || head.x >= 300 ||
+    head.y < 0 || head.y >= 300 ||
+    snake.some(s => s.x === head.x && s.y === head.y)
+  ) {
+    running = false;
+    loseScreen.style.display = "block";
+    return;
+  }
+
+  snake.unshift(head);
+}
+</script>
+
+</body>
+</html>
